@@ -9,6 +9,8 @@ const legacy = {
 };
 const classList = { add() {}, remove() {} };
 const timerEl = { classList, focus() {}, tagName: 'BUTTON', textContent: '' };
+const fullList = { innerHTML: '' };
+const puzzleLabel = { textContent: '' };
 const panel = { innerHTML: '', querySelectorAll: () => [] };
 const control = { addEventListener() {}, offsetHeight: 0 };
 const messages = [];
@@ -16,12 +18,17 @@ const callbacks = [];
 let stored;
 let failRead;
 let failWrite;
+let isFullHistory;
 
 globalThis.document = {
 	body: { classList },
+	querySelectorAll: () => [puzzleLabel],
 	querySelector(selector) {
+		if (selector === '#times-full-list') {
+			return isFullHistory ? fullList : null;
+		}
 		if (selector === '#times') {
-			return panel;
+			return isFullHistory ? null : panel;
 		}
 		return [
 			'#times-list',
@@ -35,6 +42,7 @@ globalThis.document = {
 	},
 };
 globalThis.window = {
+	location: { search: '' },
 	clearInterval() {},
 	setTimeout(callback) {
 		return callbacks.push(callback);
@@ -64,10 +72,11 @@ globalThis.Toastify = ({ text }) => ({
 });
 
 const { timerSettings } = await import('../src/assets/js/modules/settings.js');
-const { getTimesForPuzzle, storeTime, deleteTime, clearTimes } =
+const { getTimesForPuzzle, storeTime, deleteTime, clearTimes, initTimesList } =
 	await import('../src/assets/js/modules/times.js');
 const { escPressed, spacePressed } =
 	await import('../src/assets/js/modules/events.js');
+const { initPuzzle } = await import('../src/assets/js/modules/puzzle.js');
 const { stopTimer } = await import('../src/assets/js/modules/timer.js');
 
 beforeEach((context) => {
@@ -75,6 +84,9 @@ beforeEach((context) => {
 	stored = JSON.stringify(legacy);
 	failRead = false;
 	failWrite = false;
+	isFullHistory = false;
+	window.location.search = '';
+	timerSettings.configObj = { puzzle };
 	callbacks.length = 0;
 	messages.length = 0;
 	Object.assign(timerSettings, {
@@ -293,4 +305,38 @@ test('a wall-clock jump does not change the saved solve duration', (context) => 
 
 	assert.equal(timerEl.textContent, '00.01.23');
 	assert.equal(JSON.parse(stored)[puzzle].at(-1).time, '00.01.23');
+});
+
+test('linked puzzle determines both full history and deletion', () => {
+	isFullHistory = true;
+	window.location.search = '?puzzle=2x2x2';
+	initPuzzle();
+	initTimesList();
+
+	assert.equal(puzzleLabel.textContent, otherPuzzle);
+	assert.match(fullList.innerHTML, /00\.09\.87/);
+	assert.doesNotMatch(fullList.innerHTML, /00\.12\.34/);
+	deleteTime({ dataset: { timeindex: '0' } });
+
+	assert.deepEqual(JSON.parse(stored), { ...legacy, [otherPuzzle]: [] });
+	assert.match(fullList.innerHTML, /No times recorded/);
+	assert.deepEqual(timerSettings.configObj, { puzzle });
+});
+
+test('missing or invalid history puzzle falls back to the saved preference', () => {
+	isFullHistory = true;
+	for (const search of ['', '?puzzle=8x8x8', '?puzzle=__proto__']) {
+		window.location.search = search;
+		initPuzzle();
+		initTimesList();
+
+		assert.equal(puzzleLabel.textContent, puzzle);
+		assert.match(fullList.innerHTML, /00\.12\.34/);
+	}
+});
+
+test('the history query does not override the puzzle on home', () => {
+	window.location.search = '?puzzle=2x2x2';
+	initPuzzle();
+	assert.equal(timerSettings.puzzle, puzzle);
 });

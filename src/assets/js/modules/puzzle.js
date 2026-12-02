@@ -11,10 +11,27 @@ const setupForPuzzle = () => {
 	showScramble();
 };
 
+const selectablePuzzles = [
+	'2x2x2',
+	'3x3x3',
+	'4x4x4',
+	'5x5x5',
+	'6x6x6',
+	'7x7x7',
+];
+
 const initPuzzle = () => {
 	let puzzle = timerSettings.defaults.puzzle;
 	if (timerSettings.configObj.puzzle) {
 		puzzle = timerSettings.configObj.puzzle;
+	}
+	if (document.querySelector('#times-full-list')) {
+		const requestedPuzzle = new URLSearchParams(window.location.search).get(
+			'puzzle',
+		);
+		if (selectablePuzzles.includes(requestedPuzzle)) {
+			puzzle = requestedPuzzle;
+		}
 	}
 	timerSettings.puzzle = puzzle;
 	console.log(`timerSettings.puzzle: ${timerSettings.puzzle}`);
