@@ -37,7 +37,7 @@ const hardStop = () => {
 
 const checkTimer = () => {
 	console.log('checkTimer');
-	timerSettings.currTime = Date.now();
+	timerSettings.currTime = performance.now();
 	const diff = timerSettings.currTime - timerSettings.startTime;
 	timerSettings.timerEl.textContent = formatTime(diff);
 };
@@ -53,7 +53,7 @@ const startTimer = () => {
 	timerSettings.timerRunning = true;
 	document.body.classList.remove('countdownRunning');
 	document.body.classList.add('timerRunning');
-	timerSettings.startTime = Date.now();
+	timerSettings.startTime = performance.now();
 	if (timerSettings.focusOn) {
 		timerSettings.timerEl.textContent = 'Go!';
 	} else {

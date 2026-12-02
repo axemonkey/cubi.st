@@ -140,7 +140,7 @@ test('failed mutations preserve history and the timer finishes cooldown', (conte
 	getTimesForPuzzle();
 	const visibleHistory = panel.innerHTML;
 	failWrite = true;
-	context.mock.method(Date, 'now', () => 5000);
+	context.mock.method(performance, 'now', () => 5000);
 	timerSettings.startTime = 1000;
 	timerSettings.timerRunning = true;
 	stopTimer();
@@ -242,7 +242,7 @@ test('a mutation cannot overwrite history corrupted after the page loaded', () =
 test('Escape cancels cooldown before a new solve starts', (context) => {
 	getTimesForPuzzle();
 	let now = 5000;
-	context.mock.method(Date, 'now', () => now);
+	context.mock.method(performance, 'now', () => now);
 	const removeClass = context.mock.method(classList, 'remove', () => {});
 	Object.assign(timerSettings, {
 		countdownDuration: 0,
@@ -273,4 +273,24 @@ test('Escape cancels cooldown before a new solve starts', (context) => {
 	now += 1000;
 	spacePressed(timerEl);
 	assert.equal(JSON.parse(stored)[puzzle].at(-1).time, '00.01.00');
+});
+
+test('a wall-clock jump does not change the saved solve duration', (context) => {
+	getTimesForPuzzle();
+	let elapsedClock = 1000;
+	let wallClock = 1_800_000_000_000;
+	context.mock.method(performance, 'now', () => elapsedClock);
+	context.mock.method(Date, 'now', () => wallClock);
+	Object.assign(timerSettings, {
+		countdownDuration: 0,
+		focusOn: true,
+	});
+
+	spacePressed(timerEl);
+	elapsedClock += 1234.75;
+	wallClock -= 60_000;
+	spacePressed(timerEl);
+
+	assert.equal(timerEl.textContent, '00.01.23');
+	assert.equal(JSON.parse(stored)[puzzle].at(-1).time, '00.01.23');
 });

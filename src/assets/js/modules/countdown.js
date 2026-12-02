@@ -48,7 +48,7 @@ const startCountdown = () => {
 	timerSettings.countdownRunning = true;
 	document.body.classList.add('countdownRunning');
 	timerSettings.countdownPings = [];
-	timerSettings.startTime = Date.now();
+	timerSettings.startTime = performance.now();
 	window.clearInterval(timerSettings.timerIntervalVar);
 	timerSettings.timerIntervalVar = window.setInterval(() => {
 		checkCountdown();
@@ -56,7 +56,7 @@ const startCountdown = () => {
 };
 
 const checkCountdown = () => {
-	timerSettings.currTime = Date.now();
+	timerSettings.currTime = performance.now();
 	const diff = timerSettings.currTime - timerSettings.startTime;
 	const seconds = Math.floor(diff / 1000);
 	const secondsLeft = timerSettings.countdownDuration - seconds;

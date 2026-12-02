@@ -27,7 +27,7 @@ const { startCountdown } =
 for (const elapsed of [15000, 16100]) {
 	test(`inspection starts the solve when its callback runs at ${elapsed} ms`, (context) => {
 		let now = 1000;
-		context.mock.method(Date, 'now', () => now);
+		context.mock.method(performance, 'now', () => now);
 		context.mock.method(console, 'log', () => {});
 		cues.length = 0;
 		Object.assign(timerSettings, {
