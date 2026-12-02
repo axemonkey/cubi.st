@@ -77,14 +77,14 @@ const stopTimer = () => {
 		if (timerSettings.soundsOn) {
 			document.querySelector('#sounds-finished').play();
 		}
-		storeTime();
-		showScramble();
-
 		window.setTimeout(() => {
 			timerSettings.timerRunning = false;
 			timerSettings.cooldown = false;
 			timerSettings.timerEl.classList.remove('cooldown');
 		}, timerSettings.cooldownMs);
+
+		storeTime();
+		showScramble();
 	}
 };
 

@@ -1,0 +1,235 @@
+import assert from 'node:assert/strict';
+import { beforeEach, test } from 'node:test';
+
+const puzzle = '3x3x3';
+const otherPuzzle = '2x2x2';
+const legacy = {
+	[puzzle]: [{ time: '00.12.34' }, { time: '01.02.03' }],
+	[otherPuzzle]: [{ time: '00.09.87', timestamp: '02/12/2026, 12:00:00' }],
+};
+const classList = { add() {}, remove() {} };
+const timerEl = { classList, focus() {}, textContent: '' };
+const panel = { innerHTML: '', querySelectorAll: () => [] };
+const control = { addEventListener() {}, offsetHeight: 0 };
+const messages = [];
+const callbacks = [];
+let stored;
+let failRead;
+let failWrite;
+
+globalThis.document = {
+	body: { classList },
+	querySelector(selector) {
+		if (selector === '#times') {
+			return panel;
+		}
+		return [
+			'#times-list',
+			'#times-list-outer',
+			'#clear-times',
+			'#clear-times-for-real',
+			'#clear-times-cancel',
+		].includes(selector)
+			? control
+			: null;
+	},
+};
+globalThis.window = {
+	clearInterval() {},
+	setTimeout(callback) {
+		callbacks.push(callback);
+	},
+};
+globalThis.localStorage = {
+	getItem() {
+		if (failRead) {
+			throw new Error('Storage unavailable');
+		}
+		return stored;
+	},
+	setItem(_key, value) {
+		if (failWrite) {
+			throw new Error('Storage quota exceeded');
+		}
+		stored = value;
+	},
+};
+globalThis.Toastify = ({ text }) => ({
+	showToast() {
+		messages.push(text);
+	},
+});
+
+const { timerSettings } = await import('../src/assets/js/modules/settings.js');
+const { getTimesForPuzzle, storeTime, deleteTime, clearTimes } =
+	await import('../src/assets/js/modules/times.js');
+const { stopTimer } = await import('../src/assets/js/modules/timer.js');
+
+beforeEach((context) => {
+	context.mock.method(console, 'log', () => {});
+	stored = JSON.stringify(legacy);
+	failRead = false;
+	failWrite = false;
+	callbacks.length = 0;
+	messages.length = 0;
+	Object.assign(timerSettings, {
+		puzzle,
+		timerEl,
+		timesObj: {},
+		soundsOn: false,
+		timerRunning: false,
+		cooldown: false,
+	});
+	timerEl.textContent = '00.05.67';
+});
+
+test('append, delete and clear preserve other puzzles and legacy rows', () => {
+	getTimesForPuzzle();
+	assert.ok(
+		panel.innerHTML.indexOf('00.12.34') < panel.innerHTML.indexOf('01.02.03'),
+	);
+	assert.match(panel.innerHTML, /00\.37\.19/);
+
+	storeTime();
+	const appended = JSON.parse(stored);
+	assert.deepEqual(appended[puzzle].slice(0, 2), legacy[puzzle]);
+	assert.equal(appended[puzzle][2].time, '00.05.67');
+	assert.equal(typeof appended[puzzle][2].timestamp, 'string');
+	assert.deepEqual(appended[otherPuzzle], legacy[otherPuzzle]);
+
+	deleteTime({ dataset: { timeindex: '1' } });
+	assert.deepEqual(JSON.parse(stored)[puzzle], [
+		legacy[puzzle][0],
+		appended[puzzle][2],
+	]);
+
+	clearTimes();
+	assert.deepEqual(JSON.parse(stored), { ...legacy, [puzzle]: [] });
+	assert.equal(panel.innerHTML, '');
+});
+
+test('a missing key allows the first solve to be saved', () => {
+	stored = null;
+	getTimesForPuzzle();
+	storeTime();
+	assert.equal(JSON.parse(stored)[puzzle][0].time, '00.05.67');
+});
+
+test('unreadable and invalid history stays intact', () => {
+	for (const invalid of ['{', 'null', '{"3x3x3":[{"time":"invalid"}]}']) {
+		stored = invalid;
+		getTimesForPuzzle();
+		storeTime();
+		clearTimes();
+		assert.equal(stored, invalid);
+	}
+	failRead = true;
+	stored = JSON.stringify(legacy);
+	getTimesForPuzzle();
+	storeTime();
+	assert.deepEqual(JSON.parse(stored), legacy);
+	assert.ok(messages.includes('Solve history could not be loaded.'));
+});
+
+test('failed mutations preserve history and the timer finishes cooldown', (context) => {
+	getTimesForPuzzle();
+	const visibleHistory = panel.innerHTML;
+	failWrite = true;
+	context.mock.method(Date, 'now', () => 5000);
+	timerSettings.startTime = 1000;
+	timerSettings.timerRunning = true;
+	stopTimer();
+
+	assert.equal(timerEl.textContent, '00.04.00');
+	assert.deepEqual(JSON.parse(stored), legacy);
+	assert.equal(timerSettings.cooldown, true);
+	assert.equal(callbacks.length, 1);
+	callbacks[0]();
+	assert.equal(timerSettings.cooldown, false);
+	assert.equal(timerSettings.timerRunning, false);
+
+	deleteTime({ dataset: { timeindex: '0' } });
+	clearTimes();
+	assert.equal(panel.innerHTML, visibleHistory);
+	assert.deepEqual(timerSettings.timesObj, legacy);
+	assert.deepEqual(messages, [
+		'Solve could not be saved.',
+		'Solve could not be deleted.',
+		'Solve history could not be cleared.',
+	]);
+
+	failWrite = false;
+	deleteTime({ dataset: { timeindex: '0' } });
+	assert.deepEqual(JSON.parse(stored), {
+		...legacy,
+		[puzzle]: [legacy[puzzle][1]],
+	});
+});
+
+test('append preserves newer solves for both puzzles', () => {
+	getTimesForPuzzle();
+	const newerSolve = { time: '00.08.76' };
+	const latest = {
+		[puzzle]: [...legacy[puzzle], newerSolve],
+		[otherPuzzle]: [...legacy[otherPuzzle], newerSolve],
+	};
+	stored = JSON.stringify(latest);
+
+	storeTime();
+
+	const updated = JSON.parse(stored);
+	assert.deepEqual(updated[puzzle].slice(0, -1), latest[puzzle]);
+	assert.equal(updated[puzzle].at(-1).time, '00.05.67');
+	assert.deepEqual(updated[otherPuzzle], latest[otherPuzzle]);
+});
+
+test('delete rejects a shifted index and refreshes the displayed list', () => {
+	getTimesForPuzzle();
+	const latest = { ...legacy, [puzzle]: [legacy[puzzle][1]] };
+	stored = JSON.stringify(latest);
+
+	deleteTime({ dataset: { timeindex: '0' } });
+
+	assert.deepEqual(JSON.parse(stored), latest);
+	assert.doesNotMatch(panel.innerHTML, /00\.12\.34/);
+	assert.match(panel.innerHTML, /01\.02\.03/);
+	assert.match(messages.at(-1), /try again/);
+
+	deleteTime({ dataset: { timeindex: '0' } });
+	assert.deepEqual(JSON.parse(stored)[puzzle], []);
+});
+
+test('clear rejects newer solves for this puzzle and preserves edits to other puzzles on retry', () => {
+	getTimesForPuzzle();
+	const latest = {
+		...legacy,
+		[puzzle]: [...legacy[puzzle], { time: '00.08.76' }],
+	};
+	stored = JSON.stringify(latest);
+
+	clearTimes();
+
+	assert.deepEqual(JSON.parse(stored), latest);
+	assert.match(panel.innerHTML, /00\.08\.76/);
+	assert.match(messages.at(-1), /try again/);
+
+	const otherTimes = [{ time: '00.07.65' }];
+	stored = JSON.stringify({ ...latest, [otherPuzzle]: otherTimes });
+	clearTimes();
+	assert.deepEqual(JSON.parse(stored), {
+		[puzzle]: [],
+		[otherPuzzle]: otherTimes,
+	});
+});
+
+test('a mutation cannot overwrite history corrupted after the page loaded', () => {
+	getTimesForPuzzle();
+	stored = '{';
+
+	storeTime();
+	deleteTime({ dataset: { timeindex: '0' } });
+	clearTimes();
+
+	assert.equal(stored, '{');
+	assert.deepEqual(timerSettings.timesObj, legacy);
+});

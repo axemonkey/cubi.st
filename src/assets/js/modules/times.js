@@ -2,11 +2,43 @@ import { timerSettings } from './settings.js';
 import { setupForPuzzle } from './puzzle.js';
 import { getAverages, getAveragesHTML } from './averages.js';
 import { lz } from './tools.js';
+import { readHistory, writeHistory } from './history-storage.js';
+import { toasty } from './toasties.js';
 
-const populateTimesObj = () => {
-	const ls = localStorage.getItem(timerSettings.timesStorageItem);
-	const timesObjString = ls || '{}';
-	timerSettings.timesObj = JSON.parse(timesObjString);
+const historyState = { hasLoaded: false };
+
+const loadHistory = () => {
+	try {
+		timerSettings.timesObj = readHistory();
+		historyState.hasLoaded = true;
+	} catch {
+		historyState.hasLoaded = false;
+		toasty({ text: 'Solve history could not be loaded.' });
+	}
+};
+
+const readLatestHistory = (failureMessage) => {
+	try {
+		return readHistory();
+	} catch {
+		toasty({ text: failureMessage });
+		return null;
+	}
+};
+
+const commitHistory = (latestHistory, times, failureMessage) => {
+	const history = { ...latestHistory, [timerSettings.puzzle]: times };
+
+	try {
+		writeHistory(history);
+	} catch {
+		toasty({ text: failureMessage });
+		return false;
+	}
+
+	timerSettings.timesObj = history;
+	historyState.hasLoaded = true;
+	return true;
 };
 
 const clearTimesInlinePopup = () => {
@@ -19,18 +51,12 @@ const dismissClearTimesInlinePopup = () => {
 	document.querySelector('#clear-times-confirm').classList.add('hide');
 };
 
-const getTimesForPuzzle = (newTime) => {
+const renderRecentTimes = (newTime) => {
 	const timesPanel = document.querySelector('#times');
 
 	if (timesPanel) {
 		console.log('getting times');
-		let timesArray = [];
-
-		populateTimesObj();
-
-		if (timerSettings.timesObj[timerSettings.puzzle]) {
-			timesArray = timerSettings.timesObj[timerSettings.puzzle];
-		}
+		const timesArray = timerSettings.timesObj[timerSettings.puzzle] ?? [];
 
 		console.log('TIMESARRAY');
 		console.log(timesArray);
@@ -123,61 +149,32 @@ const removeNewClass = () => {
 	}
 };
 
-const storeTimesObj = () => {
-	localStorage.setItem(
-		timerSettings.timesStorageItem,
-		JSON.stringify(timerSettings.timesObj),
-	);
-};
-
-const deleteTime = (button) => {
-	const timeIndex = button.dataset.timeindex;
-	console.log(`timeIndex: ${timeIndex}`);
-	console.log('times before:');
-	console.log(timerSettings.timesObj[timerSettings.puzzle]);
-	timerSettings.timesObj[timerSettings.puzzle].splice(timeIndex, 1);
-	console.log('times after:');
-	console.log(timerSettings.timesObj[timerSettings.puzzle]);
-	storeTimesObj();
-	getTimesForPuzzle();
-
-	if (document.querySelector('#times-full-list')) {
-		initTimesList();
-	}
-};
-
-const clearTimes = () => {
-	timerSettings.timesObj[timerSettings.puzzle] = [];
-	storeTimesObj();
-	setupForPuzzle();
-};
-
 const storeTime = () => {
-	const time = timerSettings.timerEl.textContent;
-	const now = new Date();
-	const timestamp = now.toLocaleString('en-GB');
-	let timesForPuzzle = [];
-
-	console.log(`storing ${time}`);
-
-	if (timerSettings.timesObj[timerSettings.puzzle]) {
-		timesForPuzzle = timerSettings.timesObj[timerSettings.puzzle];
+	const failureMessage = 'Solve could not be saved.';
+	const latestHistory = readLatestHistory(failureMessage);
+	if (!latestHistory) {
+		return;
 	}
 
-	timesForPuzzle.push({
-		time,
-		timestamp,
-	});
-	timerSettings.timesObj[timerSettings.puzzle] = timesForPuzzle;
-	storeTimesObj();
-	getTimesForPuzzle(true);
+	const time = timerSettings.timerEl.textContent;
+	const timestamp = new Date().toLocaleString('en-GB');
+	const times = latestHistory[timerSettings.puzzle] ?? [];
+
+	if (
+		commitHistory(
+			latestHistory,
+			[...times, { time, timestamp }],
+			failureMessage,
+		)
+	) {
+		renderRecentTimes(true);
+	}
 };
 
-const initTimesList = () => {
+const renderFullTimes = () => {
 	const timesList = document.querySelector('#times-full-list');
 
 	if (timesList) {
-		populateTimesObj();
 		const times = timerSettings.timesObj[timerSettings.puzzle];
 		const spans = document.querySelectorAll('.puzzle');
 
@@ -208,9 +205,84 @@ const initTimesList = () => {
 
 			timesList.innerHTML = listItems;
 		} else {
-			timesList.innerHTML = `<li>No times recorded</li>`;
+			timesList.innerHTML = historyState.hasLoaded
+				? '<li>No times recorded</li>'
+				: '<li>Solve history could not be loaded.</li>';
 		}
 	}
+};
+
+const getTimesForPuzzle = () => {
+	if (!document.querySelector('#times')) {
+		return;
+	}
+	loadHistory();
+	renderRecentTimes();
+};
+
+const initTimesList = () => {
+	if (!document.querySelector('#times-full-list')) {
+		return;
+	}
+	loadHistory();
+	renderFullTimes();
+};
+
+// Delete buttons refer to positions in the rendered snapshot.
+const readHistoryForRemoval = (failureMessage) => {
+	const latestHistory = readLatestHistory(failureMessage);
+	if (!latestHistory) {
+		return null;
+	}
+
+	const { puzzle, timesObj } = timerSettings;
+	if (
+		historyState.hasLoaded &&
+		JSON.stringify(timesObj[puzzle] ?? []) ===
+			JSON.stringify(latestHistory[puzzle] ?? [])
+	) {
+		return latestHistory;
+	}
+
+	timerSettings.timesObj = latestHistory;
+	historyState.hasLoaded = true;
+	renderRecentTimes();
+	renderFullTimes();
+	toasty({
+		text: 'Solve history has changed. Check the updated list and try again.',
+	});
+	return null;
+};
+
+const clearTimes = () => {
+	const failureMessage = 'Solve history could not be cleared.';
+	const latestHistory = readHistoryForRemoval(failureMessage);
+	if (latestHistory && commitHistory(latestHistory, [], failureMessage)) {
+		setupForPuzzle();
+	}
+};
+
+const deleteTime = (button) => {
+	const index = Number(button.dataset.timeindex);
+	const times = timerSettings.timesObj[timerSettings.puzzle] ?? [];
+
+	if (!Number.isSafeInteger(index) || index < 0 || index >= times.length) {
+		return;
+	}
+
+	const failureMessage = 'Solve could not be deleted.';
+	const latestHistory = readHistoryForRemoval(failureMessage);
+	if (!latestHistory) {
+		return;
+	}
+
+	const remaining = latestHistory[timerSettings.puzzle].slice();
+	remaining.splice(index, 1);
+	if (!commitHistory(latestHistory, remaining, failureMessage)) {
+		return;
+	}
+	renderRecentTimes();
+	renderFullTimes();
 };
 
 export {
@@ -219,6 +291,5 @@ export {
 	clearTimes,
 	storeTime,
 	removeNewClass,
-	populateTimesObj,
 	initTimesList,
 };
