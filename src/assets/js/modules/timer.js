@@ -36,7 +36,7 @@ const hardStop = () => {
 };
 
 const checkTimer = () => {
-	console.log('checkTimer');
+	// console.log('checkTimer');
 	timerSettings.currTime = performance.now();
 	const diff = timerSettings.currTime - timerSettings.startTime;
 	timerSettings.timerEl.textContent = formatTime(diff);
