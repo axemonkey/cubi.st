@@ -61,9 +61,9 @@ const checkCountdown = () => {
 	const seconds = Math.floor(diff / 1000);
 	const secondsLeft = timerSettings.countdownDuration - seconds;
 
-	timerSettings.timerEl.textContent = secondsLeft.toString();
+	timerSettings.timerEl.textContent = Math.max(0, secondsLeft).toString();
 
-	if (secondsLeft === 0) {
+	if (secondsLeft <= 0) {
 		timerSettings.timerEl.classList.remove('flash');
 		return startTimer();
 	}
