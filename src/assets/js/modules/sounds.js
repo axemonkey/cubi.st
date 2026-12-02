@@ -3,10 +3,11 @@ import { setConfig } from './timer-config.js';
 import { toasty } from './toasties.js';
 
 const initSounds = () => {
-	let sounds = timerSettings.defaults.soundsOn;
-	if (timerSettings.configObj.soundsOn) {
-		sounds = timerSettings.configObj.soundsOn;
-	}
+	const savedPreference = timerSettings.configObj.soundsOn;
+	const sounds =
+		typeof savedPreference === 'boolean'
+			? savedPreference
+			: timerSettings.defaults.soundsOn;
 
 	timerSettings.soundsOn = sounds;
 	console.log(`timerSettings.soundsOn: ${timerSettings.soundsOn}`);
