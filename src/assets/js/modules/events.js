@@ -28,6 +28,36 @@ const escPressed = () => {
 	hardStop();
 };
 
+const initTimerInput = () => {
+	const cancelButton = document.querySelector('#cancel-button');
+	cancelButton?.addEventListener('click', escPressed);
+
+	document.addEventListener('keydown', (event) => {
+		if (event.key === 'Escape') {
+			escPressed();
+		}
+		if (event.key === ' ' && event.target === document.body) {
+			event.preventDefault();
+			timerSettings.timerEl.focus();
+			spacePressed(timerSettings.timerEl);
+		}
+	});
+
+	document.addEventListener(
+		'touchend',
+		(event) => {
+			if (cancelButton?.contains(event.target)) {
+				return;
+			}
+			if (timerSettings.countdownRunning || timerSettings.timerRunning) {
+				event.preventDefault();
+				spacePressed(event.target);
+			}
+		},
+		{ passive: false },
+	);
+};
+
 const onFirstHover = () => {
 	hoverActivate();
 };
@@ -38,4 +68,4 @@ const hoverActivate = () => {
 	window.removeEventListener('mouseover', onFirstHover, false);
 };
 
-export { spacePressed, escPressed, onFirstHover };
+export { spacePressed, escPressed, initTimerInput, onFirstHover };

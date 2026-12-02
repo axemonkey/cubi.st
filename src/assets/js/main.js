@@ -9,7 +9,11 @@ import { initSounds, checkSoundsCheckbox } from './modules/sounds.js';
 import { initFocus, checkFocusCheckbox } from './modules/focus.js';
 import { initTheme, checkThemeDropdown } from './modules/theme.js';
 import { initPuzzle, selectPuzzle } from './modules/puzzle.js';
-import { spacePressed, escPressed, onFirstHover } from './modules/events.js';
+import {
+	spacePressed,
+	initTimerInput,
+	onFirstHover,
+} from './modules/events.js';
 import {
 	deleteTime,
 	clearTimes,
@@ -17,7 +21,7 @@ import {
 	initTimesList,
 } from './modules/times.js';
 import { initOptions } from './modules/options.js';
-import { initTimerButton, hardStop } from './modules/timer.js';
+import { initTimerButton } from './modules/timer.js';
 import { showScramble } from './modules/scramble.js';
 
 // import {lapBanner} from './modules/lap-banner.js';
@@ -44,6 +48,7 @@ const init = () => {
 
 	if (timerSettings.timerEl) {
 		timerSettings.timerEl.innerHTML = timerSettings.defaultState;
+		initTimerInput();
 
 		timerSettings.timerEl.addEventListener(
 			'click',
@@ -92,15 +97,6 @@ const init = () => {
 		});
 	}
 
-	document.addEventListener('keydown', (event) => {
-		if (event.key === 'Escape') {
-			escPressed();
-		}
-		if (event.key === ' ' && event.target.tagName.toLowerCase() === 'body') {
-			timerSettings.timerEl.focus();
-			spacePressed(timerSettings.timerEl);
-		}
-	});
 	document.addEventListener('click', (event) => {
 		if (event.target.classList.contains('deleteTime')) {
 			deleteTime(event.target);
@@ -108,22 +104,7 @@ const init = () => {
 		if (event.target.classList.contains('delete_times_yes_button')) {
 			clearTimes();
 		}
-		if (event.target.id === 'cancel-button') {
-			console.log('CANCEL');
-			hardStop();
-		}
 	});
-
-	document.addEventListener(
-		'touchend',
-		(event) => {
-			if (timerSettings.countdownRunning || timerSettings.timerRunning) {
-				event.preventDefault();
-				spacePressed(event.target);
-			}
-		},
-		false,
-	);
 };
 
 // const timerTapped = () => {

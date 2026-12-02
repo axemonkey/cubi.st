@@ -15,6 +15,13 @@ const panel = { innerHTML: '', querySelectorAll: () => [] };
 const control = { addEventListener() {}, offsetHeight: 0 };
 const messages = [];
 const callbacks = [];
+const inputHandlers = new Map();
+const cancelButton = {
+	contains: (element) => element === cancelButton,
+	addEventListener: (type, handler) =>
+		inputHandlers.set(`cancel:${type}`, handler),
+};
+let loadPage;
 let stored;
 let failRead;
 let failWrite;
@@ -22,8 +29,12 @@ let isFullHistory;
 
 globalThis.document = {
 	body: { classList },
+	addEventListener: (type, handler) => inputHandlers.set(type, handler),
 	querySelectorAll: () => [puzzleLabel],
 	querySelector(selector) {
+		if (selector === '#cancel-button') {
+			return cancelButton;
+		}
 		if (selector === '#times-full-list') {
 			return isFullHistory ? fullList : null;
 		}
@@ -43,6 +54,11 @@ globalThis.document = {
 };
 globalThis.window = {
 	location: { search: '' },
+	addEventListener(type, handler) {
+		if (type === 'load') {
+			loadPage = handler;
+		}
+	},
 	clearInterval() {},
 	setTimeout(callback) {
 		return callbacks.push(callback);
@@ -74,10 +90,12 @@ globalThis.Toastify = ({ text }) => ({
 const { timerSettings } = await import('../src/assets/js/modules/settings.js');
 const { getTimesForPuzzle, storeTime, deleteTime, clearTimes, initTimesList } =
 	await import('../src/assets/js/modules/times.js');
-const { escPressed, spacePressed } =
+const { escPressed, initTimerInput, spacePressed } =
 	await import('../src/assets/js/modules/events.js');
 const { initPuzzle } = await import('../src/assets/js/modules/puzzle.js');
 const { stopTimer } = await import('../src/assets/js/modules/timer.js');
+
+await import('../src/assets/js/main.js');
 
 beforeEach((context) => {
 	context.mock.method(console, 'log', () => {});
@@ -89,6 +107,7 @@ beforeEach((context) => {
 	timerSettings.configObj = { puzzle };
 	callbacks.length = 0;
 	messages.length = 0;
+	inputHandlers.clear();
 	Object.assign(timerSettings, {
 		puzzle,
 		timerEl,
@@ -339,4 +358,38 @@ test('the history query does not override the puzzle on home', () => {
 	window.location.search = '?puzzle=2x2x2';
 	initPuzzle();
 	assert.equal(timerSettings.puzzle, puzzle);
+});
+
+test('the full history page does not register timer keyboard or touch input', () => {
+	isFullHistory = true;
+	timerSettings.timerEl = null;
+	loadPage();
+
+	assert.equal(inputHandlers.has('keydown'), false);
+	assert.equal(inputHandlers.has('touchend'), false);
+	assert.equal(inputHandlers.has('cancel:click'), false);
+	assert.equal(inputHandlers.has('click'), true);
+});
+
+test('touch Cancel leaves history alone, while touching the timer saves the solve', (context) => {
+	getTimesForPuzzle();
+	initTimerInput();
+	let now = 1000;
+	context.mock.method(performance, 'now', () => now);
+	Object.assign(timerSettings, { countdownDuration: 0, focusOn: true });
+	const touchEnd = inputHandlers.get('touchend');
+	const preventDefault = context.mock.fn();
+
+	spacePressed(timerEl);
+	touchEnd({ target: cancelButton, preventDefault });
+	assert.equal(preventDefault.mock.callCount(), 0);
+	inputHandlers.get('cancel:click')();
+	assert.equal(timerSettings.timerRunning, false);
+	assert.deepEqual(JSON.parse(stored), legacy);
+
+	spacePressed(timerEl);
+	now += 1230;
+	touchEnd({ target: timerEl, preventDefault });
+	assert.equal(preventDefault.mock.callCount(), 1);
+	assert.equal(JSON.parse(stored)[puzzle].at(-1).time, '00.01.23');
 });
