@@ -8,7 +8,7 @@ const legacy = {
 	[otherPuzzle]: [{ time: '00.09.87', timestamp: '02/12/2026, 12:00:00' }],
 };
 const classList = { add() {}, remove() {} };
-const timerEl = { classList, focus() {}, textContent: '' };
+const timerEl = { classList, focus() {}, tagName: 'BUTTON', textContent: '' };
 const panel = { innerHTML: '', querySelectorAll: () => [] };
 const control = { addEventListener() {}, offsetHeight: 0 };
 const messages = [];
@@ -37,7 +37,10 @@ globalThis.document = {
 globalThis.window = {
 	clearInterval() {},
 	setTimeout(callback) {
-		callbacks.push(callback);
+		return callbacks.push(callback);
+	},
+	clearTimeout(id) {
+		delete callbacks[id - 1];
 	},
 };
 globalThis.localStorage = {
@@ -63,6 +66,8 @@ globalThis.Toastify = ({ text }) => ({
 const { timerSettings } = await import('../src/assets/js/modules/settings.js');
 const { getTimesForPuzzle, storeTime, deleteTime, clearTimes } =
 	await import('../src/assets/js/modules/times.js');
+const { escPressed, spacePressed } =
+	await import('../src/assets/js/modules/events.js');
 const { stopTimer } = await import('../src/assets/js/modules/timer.js');
 
 beforeEach((context) => {
@@ -232,4 +237,40 @@ test('a mutation cannot overwrite history corrupted after the page loaded', () =
 
 	assert.equal(stored, '{');
 	assert.deepEqual(timerSettings.timesObj, legacy);
+});
+
+test('Escape cancels cooldown before a new solve starts', (context) => {
+	getTimesForPuzzle();
+	let now = 5000;
+	context.mock.method(Date, 'now', () => now);
+	const removeClass = context.mock.method(classList, 'remove', () => {});
+	Object.assign(timerSettings, {
+		countdownDuration: 0,
+		focusOn: true,
+		startTime: 1000,
+		timerRunning: true,
+	});
+
+	spacePressed(timerEl);
+	assert.equal(timerSettings.cooldown, true);
+	escPressed();
+	assert.equal(timerSettings.cooldown, false);
+	assert.ok(
+		removeClass.mock.calls.some(({ arguments: args }) =>
+			args.includes('cooldown'),
+		),
+	);
+
+	spacePressed(timerEl);
+	assert.equal(timerEl.textContent, 'Go!');
+
+	const pending = callbacks.splice(0);
+	for (const callback of pending) {
+		callback?.();
+	}
+	assert.equal(timerSettings.timerRunning, true);
+
+	now += 1000;
+	spacePressed(timerEl);
+	assert.equal(JSON.parse(stored)[puzzle].at(-1).time, '00.01.00');
 });

@@ -22,6 +22,7 @@ const timerSettings = {
 	countdownRunning: false,
 	countdownPings: [],
 	cooldown: false,
+	cooldownTimeout: undefined,
 	cooldownMs: 1000,
 	modalVisible: false,
 	configStorageItem: 'cmCubeTimerConfig',

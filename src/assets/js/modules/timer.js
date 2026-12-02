@@ -22,7 +22,10 @@ const hardStop = () => {
 		window.clearInterval(timerSettings.timerIntervalVar);
 		timerSettings.timerEl.innerHTML = timerSettings.defaultState;
 		timerSettings.timerRunning = false;
+		window.clearTimeout(timerSettings.cooldownTimeout);
+		timerSettings.cooldownTimeout = undefined;
 		timerSettings.cooldown = false;
+		timerSettings.timerEl.classList.remove('cooldown');
 		removeNewClass();
 		document.body.classList.remove('countdownRunning');
 		document.body.classList.remove('timerRunning');
@@ -77,7 +80,8 @@ const stopTimer = () => {
 		if (timerSettings.soundsOn) {
 			document.querySelector('#sounds-finished').play();
 		}
-		window.setTimeout(() => {
+		timerSettings.cooldownTimeout = window.setTimeout(() => {
+			timerSettings.cooldownTimeout = undefined;
 			timerSettings.timerRunning = false;
 			timerSettings.cooldown = false;
 			timerSettings.timerEl.classList.remove('cooldown');
